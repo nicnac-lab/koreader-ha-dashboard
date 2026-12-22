@@ -1,0 +1,33 @@
+# Ring doorbell/camera -> MQTT -> Home Assistant, on the ZimaBoard.
+# ZimaOS: App Store -> + -> Install a customized app -> Import -> paste this.
+#
+# Before the first start, create the two files next to this one in ./files:
+#   /DATA/AppData/mosquitto/config/mosquitto.conf
+#   /DATA/AppData/ring-mqtt/config.json
+name: ring-bridge
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: mosquitto
+    restart: unless-stopped
+    ports:
+      - "1883:1883"
+    volumes:
+      - /DATA/AppData/mosquitto/config:/mosquitto/config
+      - /DATA/AppData/mosquitto/data:/mosquitto/data
+
+  ring-mqtt:
+    image: ghcr.io/tsightler/ring-mqtt
+    container_name: ring-mqtt
+    restart: unless-stopped
+    depends_on:
+      - mosquitto
+    ports:
+      - "8554:8554"    # live video (RTSP) for Home Assistant. Never forward this on your router.
+      - "55123:55123"  # Ring sign-in page, used once
+    volumes:
+      - /DATA/AppData/ring-mqtt:/data
+    logging:
+      options:
+        max-size: 10m
+        max-file: "3"

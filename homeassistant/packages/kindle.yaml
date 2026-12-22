@@ -1,0 +1,103 @@
+# Home Assistant package for the Kindle dashboard.
+#
+# 1. In configuration.yaml:
+#      homeassistant:
+#        packages: !include_dir_named packages
+# 2. Save this file as <config>/packages/kindle.yaml
+# 3. Replace the names marked CHANGE ME, then restart Home Assistant.
+
+# --- Buttons the Kindle can press that Apple Home can also see -----------------
+# Add these to the HomeKit Bridge. In Apple Home they appear as switches, so an
+# Apple Home automation ("when Kindle Good Night turns on, run scene ...") can
+# control HomeKit-only devices from the Kindle.
+input_boolean:
+  kindle_good_night:
+    name: Kindle Good Night
+    icon: mdi:weather-night
+  kindle_movie_time:
+    name: Kindle Movie Time
+    icon: mdi:movie-open
+  kindle_away:
+    name: Kindle Everyone Out
+    icon: mdi:home-export-outline
+
+script:
+  announce:
+    alias: Announce on HomePod
+    mode: queued
+    fields:
+      message:
+        description: What to say. Keep it short; long speech is unreliable on HomePod.
+        example: Dinner is ready
+    sequence:
+      - action: tts.speak
+        target:
+          entity_id: tts.google_translate_en_com
+        data:
+          media_player_entity_id: media_player.homepod # CHANGE ME
+          message: "{{ message }}"
+
+automation:
+  # The switches act like buttons: they reset themselves.
+  - id: kindle_buttons_reset
+    alias: "Kindle: reset buttons"
+    mode: parallel
+    triggers:
+      - trigger: state
+        entity_id:
+          - input_boolean.kindle_good_night
+          - input_boolean.kindle_movie_time
+          - input_boolean.kindle_away
+        to: "on"
+        for: "00:00:10"
+    actions:
+      - action: input_boolean.turn_off
+        target:
+          entity_id: "{{ trigger.entity_id }}"
+
+  # Doorbell press -> phone notification with a picture, wherever you are.
+  - id: doorbell_to_phone
+    alias: "Doorbell: notify phone"
+    mode: single
+    max_exceeded: silent
+    # ring-mqtt keeps the ding sensor "on" for 3 minutes, so watch the time of
+    # the last ring instead. With HA's own Ring integration, use this trigger and
+    # delete the condition:
+    #   - trigger: state
+    #     entity_id: event.front_door_ding
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.front_door_ding # CHANGE ME if your camera has another name
+        attribute: lastDing
+    conditions:
+      # Skip old rings that reappear when Home Assistant restarts.
+      - condition: template
+        value_template: "{{ now().timestamp() - (trigger.to_state.attributes.lastDing | int(0)) < 60 }}"
+    actions:
+      # Give Ring a moment to upload the picture.
+      - delay: "00:00:03"
+      - action: notify.mobile_app_your_iphone # CHANGE ME
+        data:
+          title: Front door
+          message: Someone rang the doorbell
+          data:
+            image: /api/camera_proxy/camera.front_door_snapshot
+            push:
+              interruption-level: time-sensitive
+
+  # Heating failure warning. Uses the room sensors, so it still works if the
+  # thermostat itself is what broke.
+  - id: house_too_cold
+    alias: "Climate: house too cold"
+    triggers:
+      - trigger: numeric_state
+        entity_id:
+          - sensor.living_room_temperature # CHANGE ME: indoor rooms only
+          - sensor.bedroom_temperature
+        below: 58
+        for: "00:20:00"
+    actions:
+      - action: notify.mobile_app_your_iphone # CHANGE ME
+        data:
+          title: House is getting cold
+          message: "{{ trigger.to_state.name }} is {{ trigger.to_state.state }}°"

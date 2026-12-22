@@ -1,0 +1,7 @@
+{
+  "mqtt_url": "mqtt://mosquitto:1883",
+  "mqtt_user": "ring",
+  "mqtt_pass": "CHOOSE_A_PASSWORD",
+  "livestream_user": "homeassistant",
+  "livestream_pass": "CHOOSE_ANOTHER_PASSWORD"
+}
